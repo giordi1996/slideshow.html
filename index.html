@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#8e1f2f">
+<title>Roma Runner — Daje Roma!</title>
+<style>
+  :root{
+    --roma-red:#8e1f2f;
+    --roma-dark:#5e1320;
+    --roma-gold:#f2c14e;
+    --roma-yellow:#fcd34d;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0a0a0f;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    user-select:none;-webkit-user-select:none;touch-action:none;}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000;}
+  #game{display:block;background:#7ec0ee;touch-action:none;}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;text-align:center;color:#fff;padding:24px;
+    background:radial-gradient(120% 120% at 50% 0%,rgba(142,31,47,.92),rgba(20,8,12,.96));
+    backdrop-filter:blur(3px);z-index:20;}
+  .overlay.hidden{display:none;}
+  .crest{font-size:64px;line-height:1;margin-bottom:6px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.5));}
+  h1{font-size:30px;margin:4px 0 2px;letter-spacing:1px;
+    background:linear-gradient(180deg,#fff,var(--roma-gold));-webkit-background-clip:text;
+    background-clip:text;color:transparent;font-weight:900;}
+  h2{font-size:20px;margin:6px 0;color:var(--roma-gold);}
+  p{margin:6px 0;font-size:15px;max-width:340px;opacity:.95;line-height:1.5;}
+  .btn{margin-top:18px;padding:15px 40px;font-size:19px;font-weight:800;border:none;border-radius:40px;
+    background:linear-gradient(180deg,var(--roma-gold),#d99e2b);color:#3a0d14;cursor:pointer;
+    box-shadow:0 6px 0 #9c6b13,0 10px 22px rgba(0,0,0,.4);letter-spacing:.5px;}
+  .btn:active{transform:translateY(4px);box-shadow:0 2px 0 #9c6b13,0 6px 14px rgba(0,0,0,.4);}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;margin-top:10px;max-width:360px;}
+  .legend div{font-size:13px;background:rgba(0,0,0,.25);padding:6px 10px;border-radius:10px;}
+  .stages{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px;max-width:360px;}
+  .stages span{font-size:12px;background:rgba(255,255,255,.12);padding:5px 9px;border-radius:8px;}
+  /* HUD */
+  #hud{position:absolute;top:0;left:0;right:0;z-index:10;pointer-events:none;
+    padding:max(10px,env(safe-area-inset-top)) 14px 0;color:#fff;
+    text-shadow:0 2px 4px rgba(0,0,0,.6);}
+  .hudrow{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;}
+  #stageLbl{font-weight:800;font-size:15px;}
+  #stageGoal{font-size:12px;opacity:.9;}
+  #scoreBox{text-align:right;}
+  #score{font-weight:900;font-size:22px;color:var(--roma-gold);}
+  #coins{font-size:13px;}
+  #lives{font-size:18px;letter-spacing:2px;margin-top:2px;}
+  #barWrap{margin-top:8px;height:12px;background:rgba(0,0,0,.35);border-radius:8px;overflow:hidden;
+    border:1px solid rgba(255,255,255,.25);}
+  #bar{height:100%;width:0%;background:linear-gradient(90deg,var(--roma-gold),#fff);
+    transition:width .15s linear;border-radius:8px;}
+  #barTxt{font-size:11px;text-align:center;margin-top:2px;opacity:.9;}
+  /* toast */
+  #toast{position:absolute;top:42%;left:50%;z-index:15;
+    transform:translate(-50%,-50%) scale(.6);opacity:0;pointer-events:none;
+    font-size:34px;font-weight:900;color:#fff;text-shadow:0 4px 12px rgba(0,0,0,.7);
+    transition:transform .25s,opacity .25s;text-align:center;}
+  #toast.show{transform:translate(-50%,-50%) scale(1);opacity:1;}
+  /* mobile control hints (bottom buttons) */
+  #pauseBtn{position:absolute;top:max(10px,env(safe-area-inset-top));left:50%;
+    transform:translateX(-50%);z-index:12;background:rgba(0,0,0,.3);color:#fff;border:none;
+    border-radius:20px;padding:6px 14px;font-size:13px;font-weight:700;pointer-events:auto;cursor:pointer;}
+  .flash{position:absolute;inset:0;background:#fff;opacity:0;z-index:14;pointer-events:none;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+  <div class="flash" id="flash"></div>
+
+  <div id="hud" class="hidden">
+    <div class="hudrow">
+      <div>
+        <div id="stageLbl">Stage 1</div>
+        <div id="stageGoal">Conference League</div>
+        <div id="lives">❤️❤️❤️</div>
+      </div>
+      <div id="scoreBox">
+        <div id="score">0</div>
+        <div id="coins">⚽ 0</div>
+      </div>
+    </div>
+    <div id="barWrap"><div id="bar"></div></div>
+    <div id="barTxt"></div>
+  </div>
+  <button id="pauseBtn" class="hidden">⏸ Pause</button>
+
+  <div id="toast"></div>
+
+  <!-- START -->
+  <div class="overlay" id="startScreen">
+    <div class="crest">🐺</div>
+    <h1>ROMA RUNNER</h1>
+    <h2>Daje Roma, Daje! 🟡🔴</h2>
+    <p>Run through 5 stages as the Giallorossi hero. Dodge the haters, grab the footballs, and lift every trophy on the way to the big one.</p>
+    <div class="legend">
+      <div>👟 Swipe / Arrows to move</div>
+      <div>⬆️ Jump &nbsp; ⬇️ Slide</div>
+    </div>
+    <div class="stages">
+      <span>1 🏆 Conference</span>
+      <span>2 🏆 Europa</span>
+      <span>3 🛡️ Scudetto</span>
+      <span>4 ⭐ Champions</span>
+      <span>5 🍦 Taylor Freddo</span>
+    </div>
+    <button class="btn" id="startBtn">PLAY ▶</button>
+  </div>
+
+  <!-- STAGE CLEAR -->
+  <div class="overlay hidden" id="stageScreen">
+    <div class="crest" id="stageTrophy">🏆</div>
+    <h1 id="stageTitle">STAGE CLEAR!</h1>
+    <h2 id="stageSub">Conference League WON!</h2>
+    <p id="stageNext">Next up: Europa League</p>
+    <button class="btn" id="nextBtn">CONTINUE ▶</button>
+  </div>
+
+  <!-- GAME OVER -->
+  <div class="overlay hidden" id="overScreen">
+    <div class="crest">😢</div>
+    <h1>GAME OVER</h1>
+    <h2 id="overSub">The dream ends here...</h2>
+    <p id="overStats"></p>
+    <button class="btn" id="retryBtn">RETRY ▶</button>
+  </div>
+
+  <!-- WIN -->
+  <div class="overlay hidden" id="winScreen">
+    <div class="crest">🍦</div>
+    <h1>CAMPIONI!</h1>
+    <h2 id="winSub">You lifted the Taylor Freddo!</h2>
+    <p>Conference, Europa, Scudetto, Champions... and the legendary Taylor Freddo. The city of Rome is yours. 🐺🟡🔴</p>
+    <p id="winStats"></p>
+    <button class="btn" id="winBtn">PLAY AGAIN ▶</button>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------------- Canvas setup (responsive, portrait-friendly) ---------------- */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W=0,H=0,DPR=1;
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio||1, 2);
+  // Keep a portrait phone aspect; fit inside window
+  const availW = window.innerWidth, availH = window.innerHeight;
+  let cw = availW, ch = availH;
+  const targetRatio = 9/16;
+  if(cw/ch > targetRatio){ cw = Math.round(ch*targetRatio); }
+  W = cw; H = ch;
+  canvas.style.width = cw+'px';
+  canvas.style.height = ch+'px';
+  canvas.width = Math.round(cw*DPR);
+  canvas.height = Math.round(ch*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ---------------- Stage definitions ---------------- */
+const STAGES = [
+  {name:"Conference League", trophy:"🏆", color1:"#1e7a4d", color2:"#0e5235", sky:"#7ec0ee", goal:1600, label:"Conference League"},
+  {name:"Europa League",     trophy:"🏆", color1:"#d77a1a", color2:"#9c5410", sky:"#ffce6b", goal:2000, label:"Europa League"},
+  {name:"Scudetto",          trophy:"🛡️", color1:"#1d6fc0", color2:"#0e4585", sky:"#9fd6ff", goal:2400, label:"Lo Scudetto"},
+  {name:"Champions League",  trophy:"⭐", color1:"#2a2a55", color2:"#15152f", sky:"#3a3a6e", goal:2900, label:"Champions League"},
+  {name:"Taylor Freddo",     trophy:"🍦", color1:"#7a1f8e", color2:"#45104f", sky:"#f7b7e0", goal:3400, label:"The Taylor Freddo"},
+];
+
+// Obstacles: the "haters / banter" the Roma fan must dodge
+const OBSTACLES = [
+  {emoji:"🦅", name:"Lazio Eagle"},     // Lazio
+  {emoji:"🧑‍✈️", name:"Lazio Player"},
+  {emoji:"📢", name:"Banter"},
+  {emoji:"🧎", name:"Jesus"},            // 'jesus' banter
+  {emoji:"🟥", name:"Red Card"},
+];
+const REFEREE = {emoji:"🧑‍⚖️", name:"Referee"}; // jumpable / special
+
+/* ---------------- Game state ---------------- */
+const LANES = [-1,0,1];
+let state = "start"; // start, play, stageclear, over, win
+let stageIdx = 0;
+let dist = 0;          // distance progress in current stage
+let totalDist = 0;
+let score = 0;
+let coins = 0;
+let lives = 3;
+let speed = 0;
+let baseSpeed = 0;
+let spawnTimer = 0;
+let invuln = 0;        // i-frames after hit
+let entities = [];     // obstacles + coins + trophy
+let player;
+let trophySpawned = false;
+let lastTime = 0;
+let shake = 0;
+let bgScroll = 0;
+
+function resetPlayer(){
+  player = {
+    lane:1, x:0, targetX:0,
+    y:0, vy:0, onGround:true,
+    sliding:false, slideT:0,
+    bob:0,
+  };
+}
+
+function startGame(){
+  stageIdx=0; score=0; coins=0; lives=3; totalDist=0;
+  startStage(0);
+  show('hud'); show('pauseBtn');
+  hide('startScreen'); hide('overScreen'); hide('winScreen'); hide('stageScreen');
+  state="play";
+}
+
+function startStage(idx){
+  stageIdx=idx;
+  dist=0;
+  baseSpeed = 0.26 + idx*0.045;
+  speed = baseSpeed;
+  spawnTimer = 0.6;
+  entities = [];
+  trophySpawned=false;
+  invuln=0.6;
+  resetPlayer();
+  updateHUD();
+}
+
+/* ---------------- Input ---------------- */
+function moveLane(dir){
+  if(state!=="play") return;
+  let l = player.lane + dir;
+  l = Math.max(0, Math.min(2, l));
+  player.lane = l;
+}
+function jump(){
+  if(state!=="play") return;
+  if(player.onGround && !player.sliding){
+    player.vy = -0.62;
+    player.onGround=false;
+  }
+}
+function slide(){
+  if(state!=="play") return;
+  if(player.onGround){
+    player.sliding=true;
+    player.slideT=0.55;
+  }
+}
+
+window.addEventListener('keydown',e=>{
+  if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," "].includes(e.key)) e.preventDefault();
+  if(state==="start" && (e.key===" "||e.key==="Enter")){ startGame(); return; }
+  if(e.key==="ArrowLeft") moveLane(-1);
+  else if(e.key==="ArrowRight") moveLane(1);
+  else if(e.key==="ArrowUp"||e.key==="w") jump();
+  else if(e.key==="ArrowDown"||e.key==="s") slide();
+  else if(e.key==="p"||e.key==="P") togglePause();
+},{passive:false});
+
+// Touch / swipe
+let touchStart=null;
+canvas.addEventListener('touchstart',e=>{
+  const t=e.changedTouches[0];
+  touchStart={x:t.clientX,y:t.clientY,time:performance.now()};
+},{passive:true});
+canvas.addEventListener('touchend',e=>{
+  if(!touchStart) return;
+  const t=e.changedTouches[0];
+  const dx=t.clientX-touchStart.x, dy=t.clientY-touchStart.y;
+  const adx=Math.abs(dx), ady=Math.abs(dy);
+  const dt=performance.now()-touchStart.time;
+  if(adx<24 && ady<24 && dt<300){
+    // tap = jump
+    jump();
+  } else if(adx>ady){
+    moveLane(dx>0?1:-1);
+  } else {
+    if(dy<0) jump(); else slide();
+  }
+  touchStart=null;
+},{passive:true});
+// also allow swipe on overlays start
+document.getElementById('startBtn').addEventListener('click',startGame);
+document.getElementById('retryBtn').addEventListener('click',startGame);
+document.getElementById('winBtn').addEventListener('click',startGame);
+document.getElementById('pauseBtn').addEventListener('click',togglePause);
+
+let paused=false;
+function togglePause(){
+  if(state!=="play" && !paused) return;
+  paused=!paused;
+  document.getElementById('pauseBtn').textContent = paused? "▶ Resume":"⏸ Pause";
+  if(!paused){ lastTime=performance.now(); }
+}
+
+/* ---------------- Helpers for DOM ---------------- */
+function show(id){document.getElementById(id).classList.remove('hidden');}
+function hide(id){document.getElementById(id).classList.add('hidden');}
+function toast(txt){
+  const el=document.getElementById('toast');
+  el.textContent=txt; el.classList.add('show');
+  clearTimeout(el._t);
+  el._t=setTimeout(()=>el.classList.remove('show'),900);
+}
+function flash(){
+  const f=document.getElementById('flash');
+  f.style.transition='none'; f.style.opacity='0.8';
+  requestAnimationFrame(()=>{ f.style.transition='opacity .4s'; f.style.opacity='0'; });
+}
+
+function updateHUD(){
+  const st=STAGES[stageIdx];
+  document.getElementById('stageLbl').textContent="Stage "+(stageIdx+1)+"/5";
+  document.getElementById('stageGoal').textContent=st.label;
+  document.getElementById('score').textContent=Math.floor(score);
+  document.getElementById('coins').textContent="⚽ "+coins;
+  document.getElementById('lives').textContent="❤️".repeat(Math.max(0,lives))||"💀";
+  const pct=Math.min(100,(dist/st.goal)*100);
+  document.getElementById('bar').style.width=pct.toFixed(1)+"%";
+  document.getElementById('barTxt').textContent=st.trophy+" "+Math.floor(pct)+"%  to  "+st.name;
+}
+
+/* ---------------- Perspective math ----------------
+   We render a pseudo-3D track. z goes from 0 (far, horizon) to 1 (near, camera).
+   An object at depth z and lane L maps to screen coords. */
+function horizonY(){ return H*0.30; }
+function laneX(lane, z){
+  // lane in {-1,0,1}; spread widens as z->1
+  const cx = W/2;
+  const spread = lerp(W*0.07, W*0.34, z);
+  return cx + lane*spread;
+}
+function projY(z){ return lerp(horizonY(), H*0.92, z); }
+function scaleAt(z){ return lerp(0.18, 1.0, z); }
+function lerp(a,b,t){return a+(b-a)*t;}
+
+/* ---------------- Spawning ---------------- */
+function spawnRow(){
+  const st=STAGES[stageIdx];
+  // pick 1-2 lanes to have obstacles, leave at least one open
+  const lanes=[0,1,2];
+  // shuffle
+  for(let i=lanes.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[lanes[i],lanes[j]]=[lanes[j],lanes[i]];}
+  const obstacleCount = Math.random()<0.35+stageIdx*0.05 ? 2 : 1;
+  for(let k=0;k<obstacleCount;k++){
+    const lane=lanes[k]-1;
+    const r=Math.random();
+    if(r<0.18){
+      // referee -> must jump (low) sometimes slide
+      const mode = Math.random()<0.5?"jump":"slide";
+      entities.push({type:"ob", lane, z:0, kind:REFEREE, mode});
+    } else {
+      const ob=OBSTACLES[Math.floor(Math.random()*OBSTACLES.length)];
+      const mode = Math.random()<0.5?"jump":"slide";
+      entities.push({type:"ob", lane, z:0, kind:ob, mode});
+    }
+  }
+  // coins on an open lane
+  const openLane = lanes[2]-1;
+  if(Math.random()<0.8){
+    const n=2+Math.floor(Math.random()*3);
+    for(let c=0;c<n;c++){
+      entities.push({type:"coin", lane:openLane, z:-c*0.06, got:false});
+    }
+  }
+}
+
+function spawnTrophy(){
+  const st=STAGES[stageIdx];
+  entities.push({type:"trophy", lane:player.lane, z:-0.05, kind:st});
+  trophySpawned=true;
+}
+
+/* ---------------- Update ---------------- */
+function update(dt){
+  const st=STAGES[stageIdx];
+  // accelerate gradually
+  speed = baseSpeed + Math.min(0.18, dist/st.goal*0.18) + 0;
+  const dz = speed*dt*3.0;
+
+  // distance
+  dist += speed*dt*60;
+  totalDist += speed*dt*60;
+  score += speed*dt*40;
+
+  // player lane lerp
+  const targetLaneX = LANES[player.lane];
+  player.x += (targetLaneX - player.x)*Math.min(1,dt*14);
+
+  // vertical (jump)
+  if(!player.onGround){
+    player.vy += 2.2*dt;
+    player.y += player.vy;
+    if(player.y>=0){ player.y=0; player.vy=0; player.onGround=true; }
+  }
+  // slide timer
+  if(player.sliding){
+    player.slideT-=dt;
+    if(player.slideT<=0) player.sliding=false;
+  }
+  player.bob += dt*16;
+
+  if(invuln>0) invuln-=dt;
+
+  // spawn
+  spawnTimer-=dt;
+  const spawnInterval = Math.max(0.55, 1.05 - stageIdx*0.08);
+  if(spawnTimer<=0 && !trophySpawned && dist < st.goal-260){
+    spawnTimer=spawnInterval;
+    spawnRow();
+  }
+
+  // spawn trophy near end
+  if(!trophySpawned && dist>=st.goal-240){
+    spawnTrophy();
+  }
+
+  // move entities toward camera
+  for(const e of entities){
+    e.z += dz;
+  }
+
+  // collision check near player (z ~ 0.86..1.0)
+  for(const e of entities){
+    if(e.dead) continue;
+    if(e.type==="coin"){
+      if(!e.got && e.z>0.82 && e.z<1.02 && LANES[player.lane]===e.lane){
+        // collect if not jumping too high over? coins collectible regardless
+        const overlap = !(player.y < -0.35 && false);
+        e.got=true; e.dead=true;
+        coins++; score+=15; toastCoin();
+      }
+    } else if(e.type==="ob"){
+      if(e.z>0.84 && e.z<1.0 && LANES[player.lane]===e.lane && invuln<=0){
+        // can we avoid? jump over (mode jump) or slide under (mode slide)
+        const jumping = !player.onGround && player.y < -0.18;
+        const sliding = player.sliding;
+        let avoided=false;
+        if(e.mode==="jump" && jumping) avoided=true;
+        if(e.mode==="slide" && sliding) avoided=true;
+        if(!avoided){
+          hitObstacle(e);
+        } else {
+          e.dodged=true;
+        }
+      }
+    } else if(e.type==="trophy"){
+      if(e.z>0.8 && e.z<1.05 && !e.dead){
+        // collect trophy by being on its lane OR auto at very near
+        e.dead=true;
+        winStage();
+      }
+    }
+  }
+
+  // remove offscreen
+  entities = entities.filter(e=> e.z<1.25 && !e.dead || (e.type==="trophy"&&!e.dead));
+  entities = entities.filter(e=> !(e.dead));
+
+  if(shake>0) shake-=dt*60;
+
+  score = score;
+  updateHUD();
+}
+
+let coinToastT=0;
+function toastCoin(){ /* lightweight, avoid spam */ }
+
+function hitObstacle(e){
+  e.dead=true;
+  lives--;
+  invuln=1.1;
+  shake=14;
+  flash();
+  toast("AHIA! 😣");
+  if(lives<=0){
+    gameOver();
+  }
+}
+
+function winStage(){
+  const st=STAGES[stageIdx];
+  score += 250;
+  state="stageclear";
+  if(stageIdx>=STAGES.length-1){
+    // WIN whole game
+    gameWin();
+    return;
+  }
+  document.getElementById('stageTrophy').textContent=st.trophy;
+  document.getElementById('stageTitle').textContent="TROPHY LIFTED!";
+  document.getElementById('stageSub').textContent=st.name+" WON! "+st.trophy;
+  document.getElementById('stageNext').textContent="Next up: "+STAGES[stageIdx+1].name+" "+STAGES[stageIdx+1].trophy;
+  show('stageScreen');
+  // prep next stage but wait for button
+  pendingNext=stageIdx+1;
+}
+let pendingNext=null;
+document.getElementById('nextBtn').addEventListener('click',()=>{
+  hide('stageScreen');
+  if(pendingNext!=null){ startStage(pendingNext); pendingNext=null; }
+  state="play"; lastTime=performance.now();
+});
+
+function gameOver(){
+  state="over";
+  document.getElementById('overSub').textContent =
+    "Reached: "+STAGES[stageIdx].name+" "+STAGES[stageIdx].trophy;
+  document.getElementById('overStats').textContent =
+    "Score "+Math.floor(score)+"  •  ⚽ "+coins+" footballs  •  Stage "+(stageIdx+1)+"/5";
+  show('overScreen');
+}
+function gameWin(){
+  state="win";
+  document.getElementById('winStats').textContent =
+    "Final score "+Math.floor(score)+"  •  ⚽ "+coins+" footballs collected";
+  show('winScreen');
+}
+
+/* ---------------- Rendering ---------------- */
+function draw(){
+  const st=STAGES[stageIdx];
+  ctx.save();
+  if(shake>0){
+    ctx.translate((Math.random()-0.5)*shake,(Math.random()-0.5)*shake);
+  }
+  // sky
+  const hy=horizonY();
+  let sky=ctx.createLinearGradient(0,0,0,hy);
+  sky.addColorStop(0, st.sky);
+  sky.addColorStop(1, "#ffffff");
+  ctx.fillStyle=sky;
+  ctx.fillRect(0,0,W,hy);
+
+  // distant stadium silhouette + crowd
+  drawStadium(st, hy);
+
+  // ground / pitch
+  let g=ctx.createLinearGradient(0,hy,0,H);
+  g.addColorStop(0, st.color2);
+  g.addColorStop(1, st.color1);
+  ctx.fillStyle=g;
+  ctx.fillRect(0,hy,W,H-hy);
+
+  // moving pitch stripes (perspective)
+  drawTrack(st);
+
+  // lane markers
+  // entities sorted by z (far first)
+  const sorted=[...entities].sort((a,b)=>a.z-b.z);
+  for(const e of sorted){
+    if(e.z<=0.02) continue;
+    if(e.type==="coin"&&e.got) continue;
+    drawEntity(e);
+  }
+
+  // player
+  drawPlayer();
+
+  // vignette
+  let vg=ctx.createRadialGradient(W/2,H*0.6,H*0.2,W/2,H*0.6,H*0.8);
+  vg.addColorStop(0,"rgba(0,0,0,0)");
+  vg.addColorStop(1,"rgba(0,0,0,0.28)");
+  ctx.fillStyle=vg;
+  ctx.fillRect(0,0,W,H);
+
+  ctx.restore();
+}
+
+function drawStadium(st,hy){
+  // tribune behind horizon
+  ctx.fillStyle="rgba(0,0,0,0.18)";
+  ctx.fillRect(0,hy-46,W,46);
+  // crowd dots (Roma colours)
+  const cols=["#f2c14e","#8e1f2f","#ffffff","#8e1f2f","#f2c14e"];
+  for(let i=0;i<70;i++){
+    const x=(i*53.13 + (bgScroll*8))% (W+20) -10;
+    const y=hy-44 + (i%3)*13;
+    ctx.fillStyle=cols[i%cols.length];
+    ctx.globalAlpha=0.7;
+    ctx.fillRect(x, y, 5,5);
+  }
+  ctx.globalAlpha=1;
+  // a big banner with stage trophy
+  ctx.font="bold 26px sans-serif";
+  ctx.textAlign="center";
+  ctx.fillStyle="rgba(255,255,255,0.85)";
+  ctx.fillText(st.trophy+"  "+st.name+"  "+st.trophy, W/2, hy-54);
+}
+
+function drawTrack(st){
+  const hy=horizonY();
+  // perspective lane edges
+  ctx.strokeStyle="rgba(255,255,255,0.55)";
+  ctx.lineWidth=2;
+  // boundaries between lanes (-1.5,-0.5,0.5,1.5)
+  for(const b of [-1.5,-0.5,0.5,1.5]){
+    ctx.beginPath();
+    const xf=laneX(b,0.001), xn=laneX(b,1);
+    ctx.moveTo(xf,projY(0.001));
+    ctx.lineTo(xn,projY(1));
+    ctx.globalAlpha = (b===-1.5||b===1.5)?0.6:0.3;
+    ctx.stroke();
+  }
+  ctx.globalAlpha=1;
+  // horizontal mowed stripes scrolling toward viewer
+  for(let i=0;i<14;i++){
+    let z=((i/14)+ (bgScroll%1))%1;
+    z=z*z; // bunch near horizon
+    const y0=projY(z), y1=projY(Math.min(1,z+0.06));
+    const xL0=laneX(-1.5,z), xR0=laneX(1.5,z);
+    const xL1=laneX(-1.5,Math.min(1,z+0.06)), xR1=laneX(1.5,Math.min(1,z+0.06));
+    ctx.fillStyle = (i%2===0)?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.06)";
+    ctx.beginPath();
+    ctx.moveTo(xL0,y0); ctx.lineTo(xR0,y0); ctx.lineTo(xR1,y1); ctx.lineTo(xL1,y1);
+    ctx.closePath(); ctx.fill();
+  }
+}
+
+function drawShadow(x,y,scale){
+  ctx.fillStyle="rgba(0,0,0,0.28)";
+  ctx.beginPath();
+  ctx.ellipse(x,y, 26*scale, 9*scale,0,0,Math.PI*2);
+  ctx.fill();
+}
+
+function drawEntity(e){
+  const z=e.z;
+  const sc=scaleAt(z);
+  const x=laneX(e.lane, z);
+  const baseY=projY(z);
+  if(e.type==="coin"){
+    const fs=Math.max(8, 40*sc);
+    const floaty=Math.sin(performance.now()/200 + e.z*10)*4*sc;
+    drawShadow(x, baseY, sc*0.7);
+    ctx.font=fs+"px sans-serif";
+    ctx.textAlign="center"; ctx.textBaseline="middle";
+    // ball with glow
+    ctx.save();
+    ctx.shadowColor="#f2c14e"; ctx.shadowBlur=12*sc;
+    ctx.fillText("⚽", x, baseY-26*sc+floaty);
+    ctx.restore();
+  } else if(e.type==="ob"){
+    const fs=Math.max(10, 58*sc);
+    drawShadow(x, baseY, sc);
+    ctx.font="bold "+fs+"px sans-serif";
+    ctx.textAlign="center"; ctx.textBaseline="alphabetic";
+    // mode indicator: jump=over (place lower marker), slide=hurdle high
+    if(e.mode==="slide"){
+      // an overhead barrier you slide under -> draw a bar up high
+      ctx.fillStyle="#c0392b";
+      const bw=70*sc, bh=14*sc;
+      ctx.fillRect(x-bw/2, baseY-86*sc, bw, bh);
+      ctx.fillText(e.kind.emoji, x, baseY-92*sc);
+      // label
+    } else {
+      ctx.fillText(e.kind.emoji, x, baseY-6*sc);
+    }
+    if(sc>0.5){
+      ctx.font="bold "+(11*sc*1.4)+"px sans-serif";
+      ctx.fillStyle="rgba(255,255,255,0.9)";
+      ctx.fillText(e.mode==="jump"?"JUMP!":"SLIDE!", x, baseY+14*sc);
+    }
+  } else if(e.type==="trophy"){
+    const fs=Math.max(20, 110*sc);
+    drawShadow(x, baseY, sc*1.3);
+    ctx.save();
+    ctx.shadowColor="#fff"; ctx.shadowBlur=24*sc;
+    ctx.font=fs+"px sans-serif";
+    ctx.textAlign="center"; ctx.textBaseline="alphabetic";
+    const floaty=Math.sin(performance.now()/180)*6*sc;
+    ctx.fillText(e.kind.trophy, x, baseY-30*sc+floaty);
+    ctx.restore();
+    if(sc>0.4){
+      ctx.font="bold "+(16*sc)+"px sans-serif";
+      ctx.fillStyle="#fff";
+      ctx.fillText("GRAB IT!", x, baseY+18*sc);
+    }
+  }
+}
+
+function drawPlayer(){
+  const z=0.93;
+  const sc=scaleAt(z)*1.0;
+  const x=laneX(player.x, z);
+  let baseY=projY(z);
+  const jumpY = player.y*260*sc; // player.y is negative when up
+  const cy=baseY + jumpY;
+  drawShadow(x, baseY+6, sc*(player.onGround?1:0.6));
+
+  const run=Math.sin(player.bob); // -1..1
+  const slide=player.sliding;
+
+  ctx.save();
+  ctx.translate(x, cy);
+  ctx.scale(sc,sc);
+  if(slide){ ctx.rotate(0.9); ctx.translate(0,10); }
+
+  // ---- draw Roma player (vector) ----
+  // proportions
+  const skin="#e8b48c", short="#1c1c2b", shirtRed="#8e1f2f", trim="#f2c14e";
+  // legs
+  ctx.lineWidth=9; ctx.lineCap="round";
+  ctx.strokeStyle="#e8b48c";
+  const legSwing=slide?0.2:run*0.5;
+  // left leg
+  ctx.strokeStyle="#2b2b3a"; // socks/shorts dark
+  ctx.beginPath(); ctx.moveTo(-6,-2); ctx.lineTo(-10+legSwing*16, 30); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(6,-2);  ctx.lineTo(10-legSwing*16, 30); ctx.stroke();
+  // shoes
+  ctx.fillStyle="#fff";
+  ctx.beginPath(); ctx.ellipse(-10+legSwing*16,33,7,4,0,0,7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(10-legSwing*16,33,7,4,0,0,7); ctx.fill();
+
+  // shorts
+  ctx.fillStyle=short;
+  ctx.fillRect(-11,-8,22,16);
+  // torso (Roma red shirt)
+  ctx.fillStyle=shirtRed;
+  roundRect(-13,-34,26,28,6); ctx.fill();
+  // gold trim collar + sleeves
+  ctx.fillStyle=trim;
+  ctx.fillRect(-13,-34,26,5);              // shoulder stripe
+  ctx.fillRect(-13,-12,26,3);              // waist trim
+  // shirt number/crest
+  ctx.fillStyle="#f2c14e";
+  ctx.font="bold 12px sans-serif"; ctx.textAlign="center";
+  ctx.fillText("10",0,-16);
+  // arms swinging
+  ctx.strokeStyle="#8e1f2f"; ctx.lineWidth=8;
+  ctx.beginPath(); ctx.moveTo(-12,-30); ctx.lineTo(-20-run*8,-14); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(12,-30);  ctx.lineTo(20+run*8,-14);  ctx.stroke();
+  // hands
+  ctx.fillStyle=skin;
+  ctx.beginPath(); ctx.arc(-20-run*8,-14,4,0,7); ctx.fill();
+  ctx.beginPath(); ctx.arc(20+run*8,-14,4,0,7); ctx.fill();
+  // head
+  ctx.fillStyle=skin;
+  ctx.beginPath(); ctx.arc(0,-44,11,0,7); ctx.fill();
+  // hair
+  ctx.fillStyle="#2a1a10";
+  ctx.beginPath(); ctx.arc(0,-47,11,Math.PI,0); ctx.fill();
+  // little Roma headband
+  ctx.fillStyle=trim; ctx.fillRect(-11,-49,22,3);
+
+  ctx.restore();
+
+  // invuln blink
+  if(invuln>0 && Math.floor(performance.now()/100)%2===0){
+    // overlay flicker handled by skipping? keep simple
+  }
+}
+
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+
+/* ---------------- Main loop ---------------- */
+function loop(t){
+  requestAnimationFrame(loop);
+  let dt=(t-lastTime)/1000;
+  lastTime=t;
+  if(dt>0.05) dt=0.05; // clamp
+  if(state==="play" && !paused){
+    bgScroll += speed*dt*2.2;
+    update(dt);
+  }
+  draw();
+}
+lastTime=performance.now();
+requestAnimationFrame(loop);
+
+// expose for debugging
+window.__roma={get state(){return state;}};
+})();
+</script>
+</body>
+</html>
