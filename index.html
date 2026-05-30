@@ -130,29 +130,40 @@
 
   <div class="overlay hidden" id="errScreen">
     <div class="crest">📡</div>
-    <h1>Couldn't load 3D</h1>
-    <p>The 3D engine (Three.js) couldn't be fetched. Check your internet connection and reload the page.</p>
+    <h1>Couldn't start 3D</h1>
+    <p id="errMsg">The 3D engine couldn't be loaded.</p>
+    <p style="font-size:13px;opacity:.8">Check your connection (or turn off Low Power Mode / Lockdown Mode) and reload.</p>
     <button class="btn" onclick="location.reload()">RELOAD ▶</button>
   </div>
 </div>
 
 <script>
-/* ---- Robust Three.js loader (tries several CDNs) ---- */
+/* ---- Robust Three.js loader (tries several CDNs, with timeouts) ---- */
 (function(){
   var urls=[
     "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
     "https://unpkg.com/three@0.128.0/build/three.min.js",
-    "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"
+    "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js",
+    "https://cdn.skypack.dev/three@0.128.0/build/three.min.js"
   ];
   var i=0;
+  function fail(msg){
+    var el=document.getElementById('errMsg'); if(el) el.textContent=msg;
+    document.getElementById('loader').classList.add('hidden');
+    document.getElementById('errScreen').classList.remove('hidden');
+  }
+  function safeBoot(){
+    try{ boot(); }
+    catch(e){ fail("3D failed to start: "+((e&&e.message)||e)+". Your browser/device may not support WebGL."); }
+  }
   function next(){
-    if(window.THREE){ boot(); return; }
-    if(i>=urls.length){ document.getElementById('loader').classList.add('hidden');
-      document.getElementById('errScreen').classList.remove('hidden'); return; }
-    var s=document.createElement('script');
+    if(window.THREE){ safeBoot(); return; }
+    if(i>=urls.length){ fail("Couldn't download the 3D engine (no network / blocked CDNs)."); return; }
+    var s=document.createElement('script'), done=false;
     s.src=urls[i++]; s.async=true;
-    s.onload=function(){ window.THREE?boot():next(); };
-    s.onerror=next;
+    var to=setTimeout(function(){ if(done)return; done=true; s.onload=s.onerror=null; next(); }, 9000);
+    s.onload=function(){ if(done)return; done=true; clearTimeout(to); window.THREE?safeBoot():next(); };
+    s.onerror=function(){ if(done)return; done=true; clearTimeout(to); next(); };
     document.head.appendChild(s);
   }
   next();
@@ -190,7 +201,13 @@ const OBSTACLE_KINDS=[
 ];
 
 /* ---------------- Renderer / Scene ---------------- */
-const renderer=new T.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
+let renderer;
+try{
+  renderer=new T.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
+}catch(e){
+  // retry without antialias for weaker / older GPUs
+  renderer=new T.WebGLRenderer({antialias:false});
+}
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
 $('wrap').appendChild(renderer.domElement);
 
