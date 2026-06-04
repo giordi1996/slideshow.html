@@ -1,0 +1,17 @@
+# Copy this to `wrangler.toml`, then deploy with:  npx wrangler deploy
+name = "taverna-api"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+
+[vars]
+# Your GitHub Pages origin (no trailing slash). Use "*" while testing.
+ALLOWED_ORIGIN = "https://giordi1996.github.io"
+
+# Optional — improves quote publishing / linking:
+# QUOTE_TEMPLATE_ID = "123456789"
+# PORTAL_ID = "147047743"
+# STAGE_ON_QUOTE = "presentationscheduled"
+
+# Secrets are NOT stored here. Set them once with:
+#   npx wrangler secret put HUBSPOT_TOKEN
+#   npx wrangler secret put APP_PASSWORD

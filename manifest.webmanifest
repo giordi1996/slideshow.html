@@ -1,0 +1,14 @@
+{
+  "name": "Taverna Catering",
+  "short_name": "Taverna",
+  "description": "Internal app to manage Taverna Catering function sheets and quotes.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f1ea",
+  "theme_color": "#7a1f2b",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
